@@ -4,6 +4,9 @@ on:
   push:
     branches: [test/combined]
     paths: ['.github/workflows/debug-apk.yml']
+  pull_request:
+    types: [labeled]
+    paths: ['.github/workflows/debug-apk.yml']
   workflow_dispatch:
 jobs:
   debug-apk:
