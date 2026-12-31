@@ -1,3 +1,4 @@
+# Tinydroid validation only; test branch.
 name: Debug APK (Tinydroid validation)
 on:
   push:
