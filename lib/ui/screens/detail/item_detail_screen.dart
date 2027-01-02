@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'cinema/cinema_episode_row.dart';
+
 import '../../theme/focus_foreground.dart';
 import '../../widgets/baked_gradient.dart';
 import '../../widgets/bidi_text.dart';
@@ -8,6 +10,7 @@ import '../../widgets/bounded_network_image.dart';
 import '../../widgets/offline_aware_image.dart';
 import '../../widgets/anime_marker_badge.dart';
 import '../../widgets/poster_badges.dart';
+import '../../widgets/focus/cinema_focus_region.dart';
 import '../../../data/repositories/anime_marker_repository.dart';
 import '../../widgets/identify_dialog.dart';
 import '../../widgets/media_badge.dart';
@@ -651,7 +654,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
     style: _prefs.get(UserPreferences.detailScreenStyle),
     kidsMode: _prefs.get(UserPreferences.kidsModeEnabled),
     quickLook: widget.quickLook,
-    detailsTree: activeDetailsLayout(_prefs) != null,
+    detailsTree: activeDetailsLayout(_prefs) != null &&
+        (!ThemeRegistry.cinemaPresentation ||
+            _knownType == null ||
+            _knownType == 'Movie' ||
+            _knownType == 'Series'),
     personTree: activePersonLayout(_prefs) != null,
   );
 
@@ -881,7 +888,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen>
       listener: this,
       child: RequestInitialFocus(
         targetNode: node,
-        child: Scaffold(backgroundColor: Colors.black, body: body),
+        child: CinemaFocusRegion(
+          child: Scaffold(backgroundColor: Colors.black, body: body),
+        ),
       ),
     );
   }

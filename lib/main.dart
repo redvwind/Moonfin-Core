@@ -56,7 +56,7 @@ import 'playback/subtitle_fonts.dart';
 import 'platform/background_refresh.dart';
 import 'platform/flatpak_portals.dart';
 import 'platform/web_runtime_config.dart';
-import 'preference/preference_constants.dart';
+import 'preference/preference_constants.dart' hide AppTheme;
 import 'preference/user_preferences.dart';
 import 'preview/preview_mode.dart';
 import 'util/fullscreen_helper.dart';
@@ -67,6 +67,7 @@ import 'util/game_core_licenses.dart';
 import 'util/device_performance.dart';
 import 'ui/navigation/app_router.dart';
 import 'ui/screensaver/screensaver_controller.dart';
+import 'ui/theme/app_theme.dart';
 import 'ui/widgets/reader/epub_js_view.dart';
 import 'util/device_hinge.dart';
 import 'util/platform_detection.dart';
@@ -952,6 +953,7 @@ void main() async {
   await _detectAndSetTvMode();
   await _seedCapabilitiesFromCache();
   await Future.wait([
+    AppTheme.loadMissingHanFallback(),
     _detectAndSetDisplayCapabilities(),
     _detectAndSetCodecCapabilities(),
     _detectAndSetDeviceMemory(),

@@ -103,10 +103,12 @@ class MediaBarTreeButtons extends StatelessWidget {
     required this.isFavorite,
     required this.focused,
     required this.onPressed,
+    this.kinds,
   });
 
   final MediaBarSlideItem item;
   final bool isFavorite;
+  final List<MakdButton>? kinds;
   final MakdButton? focused;
   final ValueChanged<MakdButton> onPressed;
 
@@ -117,7 +119,7 @@ class MediaBarTreeButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       spacing: 12,
       children: [
-        for (final kind in makdButtonsFor(item))
+        for (final kind in kinds ?? makdButtonsFor(item))
           _TreeButton(
             focused: focused == kind,
             onTap: () => onPressed(kind),
@@ -127,7 +129,16 @@ class MediaBarTreeButtons extends StatelessWidget {
               MakdButton.favorite =>
                 isFavorite ? Icons.favorite : Icons.favorite_border,
             },
-            label: kind == MakdButton.play ? l10n.play : null,
+            cinema: kinds != null,
+            progress: kinds != null && kind == MakdButton.play
+                ? item.playbackProgress
+                : null,
+            label: switch (kind) {
+              MakdButton.play => kinds != null && item.canResume
+                  ? l10n.resume : l10n.play,
+              MakdButton.info when kinds != null => l10n.details,
+              _ => null,
+            },
           ),
       ],
     );
@@ -140,12 +151,16 @@ class _TreeButton extends StatefulWidget {
     required this.onTap,
     required this.icon,
     this.label,
+    this.progress,
+    required this.cinema,
   });
 
   final bool focused;
   final VoidCallback onTap;
   final IconData icon;
   final String? label;
+  final double? progress;
+  final bool cinema;
 
   @override
   State<_TreeButton> createState() => _TreeButtonState();
@@ -165,6 +180,21 @@ class _TreeButtonState extends State<_TreeButton> {
         : AppColorScheme.onButtonNormal;
     final label = widget.label;
     final radius = label == null ? 24.0 : 12.0;
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      spacing: 6,
+      children: [
+        Icon(widget.icon, size: 24, color: ink),
+        if (label != null)
+          Text(
+            label,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: ink, fontWeight: FontWeight.w700),
+          ),
+      ],
+    );
+    final progress = widget.progress;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -173,7 +203,10 @@ class _TreeButtonState extends State<_TreeButton> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
+          duration: widget.cinema && MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 150),
+          curve: widget.cinema ? Curves.easeOut : Curves.linear,
           height: 48,
           width: label == null ? 48 : null,
           padding: label == null
@@ -188,20 +221,26 @@ class _TreeButtonState extends State<_TreeButton> {
                   )
                 : null,
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            spacing: 6,
-            children: [
-              Icon(widget.icon, size: 24, color: ink),
-              if (label != null)
-                Text(
-                  label,
-                  style: Theme.of(context).textTheme.titleSmall
-                      ?.copyWith(color: ink, fontWeight: FontWeight.w700),
+          child: progress == null
+              ? content
+              : Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    content,
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 4,
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        semanticsValue: '${(progress * 100).round()}%',
+                        minHeight: 2,
+                        color: ink,
+                        backgroundColor: ink.withValues(alpha: 0.2),
+                      ),
+                    ),
+                  ],
                 ),
-            ],
-          ),
         ),
       ),
     );

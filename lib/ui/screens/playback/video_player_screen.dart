@@ -5523,6 +5523,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     return _leftToRight(_buildStandardBottomOverlay(context));
   }
 
+  BoxDecoration get _bottomControlsDecoration => BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.bottomCenter,
+      end: Alignment.topCenter,
+      colors: ThemeRegistry.cinemaPresentation
+          ? const [Color(0xFF101116), Color(0xDC101116), Color(0x00101116)]
+          : const [Colors.black87, Colors.transparent],
+    ),
+  );
+
   Widget _buildStandardBottomOverlay(BuildContext context) {
     final padding = MediaQuery.of(context).padding;
     final sidePadding = EdgeInsets.only(
@@ -5543,13 +5553,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
             padding: sidePadding.copyWith(
               bottom: padding.bottom + AppSpacing.spaceSm,
             ),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Colors.black87, Colors.transparent],
-              ),
-            ),
+            decoration: _bottomControlsDecoration,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -5591,13 +5595,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
               left: AppSpacing.spaceLg,
               right: AppSpacing.spaceLg,
             ),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomCenter,
-                end: Alignment.topCenter,
-                colors: [Colors.black87, Colors.transparent],
-              ),
-            ),
+            decoration: _bottomControlsDecoration,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -5776,6 +5774,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                                   // Over the slider, so a mark stays visible
                                   // where it crosses the played part.
                                   ChapterMarkerTrack(
+                                    color: ThemeRegistry.cinemaPresentation
+                                        ? AppColorScheme.accent
+                                        : null,
                                     positionsMs: showChapterMarks
                                         ? chapterMarkerPositions(
                                             _chapters,
@@ -5830,7 +5831,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     required double bufferMs,
   }) {
     return SliderTheme(
-      data: osdSeekBarTheme(thumbFocused: _seekbarFocused),
+      data: ThemeRegistry.cinemaPresentation && (_isSeeking || _seekbarFocused)
+          ? osdSeekBarTheme(thumbFocused: true).copyWith(
+              trackHeight: 6,
+              thumbColor: Colors.white,
+            )
+          : osdSeekBarTheme(thumbFocused: _seekbarFocused),
       child: Slider(
         value: positionMs.clamp(0.0, durationMs),
         secondaryTrackValue: bufferMs.clamp(
@@ -7742,6 +7748,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     Color iconColor = Colors.white,
     VoidCallback? onRightBoundary,
   }) {
+    // Keep transport ordering, focus targets and callbacks owned by the OSD.
+    final episodeTransport = ThemeRegistry.cinemaPresentation &&
+        (icon == Icons.skip_previous_rounded || icon == Icons.skip_next_rounded);
+    final glyph = AdaptiveIcon(icon,
+        color: episodeTransport ? AppColorScheme.accent : iconColor, size: size);
+    final face = episodeTransport
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppColorScheme.surface.withValues(alpha: 0.88),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: AppColorScheme.accent.withValues(alpha: 0.4)),
+            ),
+            child: SizedBox.square(dimension: extent, child: Center(child: glyph)),
+          )
+        : glyph;
     if (PlatformDetection.isTV) {
       return _TvFocusButton(
         focusNode: focusNode,
@@ -7749,7 +7771,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         tooltip: tooltip,
         onPressed: () => _handleControlButtonPress(onPressed),
         onRightBoundary: onRightBoundary,
-        child: AdaptiveIcon(icon, color: iconColor, size: size),
+        child: face,
       );
     }
     final button = SizedBox(
@@ -7759,7 +7781,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         focusNode: focusNode,
         onPressed: () => _handleControlButtonPress(onPressed),
         tooltip: PlatformDetection.useDesktopUi ? tooltip : null,
-        icon: AdaptiveIcon(icon, color: iconColor, size: size),
+        icon: face,
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),
       ),
@@ -9104,7 +9126,10 @@ class _TvFocusButtonState extends State<_TvFocusButton> {
         Scrollable.ensureVisible(
           context,
           alignment: 0.5,
-          duration: const Duration(milliseconds: 120),
+          duration: ThemeRegistry.cinemaPresentation &&
+                  MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
           curve: Curves.easeOut,
         );
       });
@@ -9142,7 +9167,10 @@ class _TvFocusButtonState extends State<_TvFocusButton> {
         return KeyEventResult.ignored;
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
+        duration: ThemeRegistry.cinemaPresentation &&
+                MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 150),
         width: widget.extent,
         height: widget.extent,
         decoration: BoxDecoration(

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:get_it/get_it.dart';
 import 'package:moonfin_design/moonfin_design.dart';
 
@@ -31,12 +32,31 @@ class AppTheme {
   // NotoSans stands behind every theme for the wider Latin, Greek and
   // Cyrillic a title can carry. The emoji fonts come after it, one per
   // platform, since an emoji typed next to text otherwise shows as a box.
-  static const _fontFallback = [
+  static const _defaultFallback = [
     'NotoSans',
     'Apple Color Emoji',
     'Segoe UI Emoji',
     'Noto Color Emoji',
   ];
+  static List<String> _fontFallback = _defaultFallback;
+
+  // Some stripped Android images have no Han glyphs. Reuse the subtitle
+  // asset there, leaving regional font selection to the OS everywhere else.
+  static Future<void> loadMissingHanFallback() async {
+    if (!PlatformDetection.isAndroid) return;
+    const channel = MethodChannel('org.moonfin.androidtv/platform');
+    const family = 'MoonfinHan';
+    if (_fontFallback.contains(family)) return;
+    try {
+      if (await channel.invokeMethod<bool>('hasHanGlyph') != false) return;
+      final loader = FontLoader(family)
+        ..addFont(rootBundle.load('assets/fonts/NotoSansCJK-Regular.otf'));
+      await loader.load();
+      _fontFallback = const [..._defaultFallback, family];
+    } catch (error) {
+      debugPrint('Could not initialize Han font fallback: $error');
+    }
+  }
 
   static String? _font(String? name) =>
       _bundledFonts.contains(name) ? name : null;
@@ -56,6 +76,7 @@ class AppTheme {
     final bodyFont = _font(spec.bodyFontFamily);
     // Orbitron titles and Rajdhani body text are spaced out a little,
     // wherever a theme uses them.
+    final cinema = spec.id == ThemeRegistry.cinemaId;
     final displaySpacing = font == 'NeonPulseDisplay' ? 0.4 : 0.0;
     final bodySpacing = (bodyFont ?? font) == 'NeonPulseBody' ? 0.6 : null;
 
@@ -64,10 +85,15 @@ class AppTheme {
       return style.copyWith(
         color: titles ? c.accent : null,
         shadows: glow.isEmpty ? null : glow,
-        letterSpacing: displaySpacing == 0
+        height: cinema ? 1.08 : null,
+        letterSpacing: cinema
+            ? -0.6
+            : displaySpacing == 0
             ? null
             : (style.letterSpacing ?? 0) + displaySpacing,
-        fontWeight: titles ? FontWeight.bold : null,
+        fontWeight: cinema
+            ? FontWeight.w600
+            : titles ? FontWeight.bold : null,
       );
     }
 
@@ -106,6 +132,7 @@ class AppTheme {
     // Pixel themes use blocky zero-radius chrome; other themes stay rounded.
     // Apple idioms get continuous-corner squircles instead of round-rects.
     final pixel = spec.isPixel;
+    final cinema = spec.id == ThemeRegistry.cinemaId;
     final apple = AppUiIdiomResolver.current != AppUiIdiom.material;
     final OutlinedBorder buttonShape = pixel
         ? const RoundedRectangleBorder(borderRadius: BorderRadius.zero)
@@ -127,7 +154,7 @@ class AppTheme {
       fontFamilyFallback: _fontFallback,
       colorScheme: ColorScheme.dark(
         primary: c.accent,
-        secondary: JellyfinTokens.colors.secondary,
+        secondary: cinema ? c.accentSecondary : JellyfinTokens.colors.secondary,
         surface: c.surface,
         surfaceContainerHighest: c.surfaceVariant,
         error: c.error ?? JellyfinTokens.colors.error,
@@ -147,13 +174,30 @@ class AppTheme {
         // Blended from the spec, so OLED Mode reaches it and a see-through
         // Glass color can't show the page behind a dialog or sheet.
         color: Color.alphaBlend(c.surfaceVariant, c.background),
-        shape: buttonShape,
+        shape: cinema
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: c.onSurface.withValues(alpha: 0.10)),
+              )
+            : buttonShape,
       ),
+      listTileTheme: cinema
+          ? ListTileThemeData(
+              tileColor: c.surface,
+              iconColor: c.accent,
+              textColor: c.onSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            )
+          : null,
       appBarTheme: AppBarTheme(
         backgroundColor: c.background,
         elevation: 0,
       ),
-      pageTransitionsTheme: AppUiIdiomResolver.current == AppUiIdiom.iosMobile
+      pageTransitionsTheme: spec.id == ThemeRegistry.cinemaId
+          ? _cinemaTransitions
+          : AppUiIdiomResolver.current == AppUiIdiom.iosMobile
           ? _cupertinoTransitions
           : _fadeScaleTransitions,
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
@@ -246,6 +290,17 @@ class AppTheme {
     },
   );
 
+  static const _cinemaTransitions = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: _FadeScalePageTransitionsBuilder(cinema: true),
+      TargetPlatform.fuchsia: _FadeScalePageTransitionsBuilder(cinema: true),
+      TargetPlatform.linux: _FadeScalePageTransitionsBuilder(cinema: true),
+      TargetPlatform.macOS: _FadeScalePageTransitionsBuilder(cinema: true),
+      TargetPlatform.windows: _FadeScalePageTransitionsBuilder(cinema: true),
+      TargetPlatform.iOS: _FadeScalePageTransitionsBuilder(cinema: true),
+    },
+  );
+
   static const _cupertinoTransitions = PageTransitionsTheme(
     builders: {
       TargetPlatform.android: CupertinoPageTransitionsBuilder(),
@@ -259,7 +314,9 @@ class AppTheme {
 }
 
 class _FadeScalePageTransitionsBuilder extends PageTransitionsBuilder {
-  const _FadeScalePageTransitionsBuilder();
+  const _FadeScalePageTransitionsBuilder({this.cinema = false});
+
+  final bool cinema;
 
   @override
   Widget buildTransitions<T>(
@@ -269,7 +326,9 @@ class _FadeScalePageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final speed = GetIt.I.isRegistered<UserPreferences>()
+    final speed = cinema && MediaQuery.disableAnimationsOf(context)
+        ? PageTransitionSpeed.off
+        : GetIt.I.isRegistered<UserPreferences>()
         ? GetIt.I<UserPreferences>().get(UserPreferences.pageTransitionSpeed)
         : PageTransitionSpeed.medium;
 
@@ -336,6 +395,18 @@ class _FadeScalePageTransitionsBuilder extends PageTransitionsBuilder {
         scaleTween = Tween<double>(begin: 0.90, end: 1.0);
     }
 
+    if (cinema) {
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 0.018), end: Offset.zero)
+              .animate(curved),
+          child: PlatformDetection.isTV
+              ? _ClosingPicture(animation: animation, child: child)
+              : child,
+        ),
+      );
+    }
     return FadeTransition(
       opacity: curved,
       child: ScaleTransition(
